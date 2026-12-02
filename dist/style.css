@@ -69,3 +69,13 @@ body.editing{overflow:hidden}.studio{height:100dvh;overflow:hidden;background:#0
 .result-stats>div{min-width:0;overflow-wrap:anywhere}
 .result-stats>div>strong{font-size:13px}
 @media(max-width:640px){.draft-panel summary{font-size:12px;width:46px;line-height:1.2}.result-stats{display:block}.result-stats>div{margin-bottom:4px}}
+
+/* Color palette extraction cards, scoped to the Studio inspector. */
+.palette-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:16px}
+.palette-sample{padding:9px;border:1px solid #ffffff29;background:#172338;color:#eef3ff;border-radius:12px;display:grid;gap:4px;text-align:left;min-width:0;transition:border-color .15s}
+.palette-sample:hover{border-color:#68ddcf}
+.palette-sample strong{font-size:13px;letter-spacing:.04em}
+.palette-sample small{font-size:11px;color:#bcc9df;overflow-wrap:anywhere}
+.palette-swatch{display:block;width:100%;height:55px;border-radius:8px;border:1px solid #ffffff30}
+.palette-grid>.button.full{grid-column:1/-1}
+@media(max-width:420px){.palette-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.palette-swatch{height:45px}}
