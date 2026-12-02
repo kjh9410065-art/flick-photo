@@ -1,18 +1,19 @@
 import {readDraft, saveDraft, deleteDraft, draftOperation} from './drafts.js?v=3.3';
 import {draftAssets, restoreAssets} from './assets.js?v=3.3';
-import {setupHome} from './home-ui.js?v=3.3';
+import {setupHome} from './home-ui.js?v=3.4';
+import {extractPalette} from './palette.js?v=3.4';
 import {zip} from './zip.js';
 import {clone,defaults,outputDimensions,loadImage,renderImage,MAX_PIXELS,supportedFormats,outputName} from './engine.js?v=3.3';
 import {setupAdvanced} from './advanced-ui.js?v=3.3';
 
 const $=id=>document.getElementById(id);
-const toolGroups=[['기본 편집',[['convert','변환','FORMAT'],['compress','압축','QUALITY'],['resize','크기 조절','DIMENSIONS'],['crop','자르기','REFRAME'],['rotate','회전·반전','TRANSFORM']]],['사진 보정',[['adjust','색상 보정','COLOR'],['filters','필터','LOOKS'],['detail','선명·흐림','DETAIL']]],['꾸미기',[['text','텍스트','TYPOGRAPHY'],['watermark','워터마크','WATERMARK'],['frame','테두리·배경','FRAME'],['regions','모자이크','REGIONS'],['collage','이미지 합치기','COLLAGE']]],['작업 관리',[['batch','일괄 처리','BATCH EXPORT'],['history','실행 취소','HISTORY'],['restore','원본 복원','RESTORE'],['export','내보내기','EXPORT']]]];
+const toolGroups=[['기본 편집',[['convert','변환','FORMAT'],['compress','압축','QUALITY'],['resize','크기 조절','DIMENSIONS'],['crop','자르기','REFRAME'],['rotate','회전·반전','TRANSFORM']]],['사진 보정',[['adjust','색상 보정','COLOR'],['filters','필터','LOOKS'],['detail','선명·흐림','DETAIL'],['palette','색상 추출','PALETTE']]],['꾸미기',[['text','텍스트','TYPOGRAPHY'],['watermark','워터마크','WATERMARK'],['frame','테두리·배경','FRAME'],['regions','모자이크','REGIONS'],['collage','이미지 합치기','COLLAGE']]],['작업 관리',[['batch','일괄 처리','BATCH EXPORT'],['history','실행 취소','HISTORY'],['restore','원본 복원','RESTORE'],['export','내보내기','EXPORT']]]];
 const tools=toolGroups.flatMap(g=>g[1]);let advanced,homeControls,formatSupport=['image/jpeg','image/png'];
 const items=[];let activeId=null,currentTool='convert',pendingTool=null,busy=false,comparing=false,zoom=1,fitMode=true,displaySize={w:1,h:1},previewUrl=null,previewVersion=0,previewTimer=null,zipUrl=null,cropDraft=null,cropRatio=0,gesture=null,liveField=false;
 const active=()=>items.find(i=>i.id===activeId);
 const selected=()=>items.filter(i=>i.selected);
 const size=n=>n<1024?`${n} B`:n<1048576?`${(n/1024).toFixed(1)} KB`:`${(n/1048576).toFixed(2)} MB`;
-const icon=name=>{if(!document.getElementById('i-'+name)){const paths={adjust:'M4 7h16M4 17h16M9 3v8m6 2v8',filters:'m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z',detail:'M12 3a9 9 0 1 0 0 18V3m0 0a9 9 0 0 1 0 18',text:'M4 4h16M12 4v16M8 20h8',watermark:'M4 4h16v16H4zM4 16l5-5 4 4 3-7 4 8',frame:'M3 3h18v18H3zM7 7h10v10H7z',regions:'M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h6v6h-6z',collage:'M3 3h18v18H3zM12 3v18M12 12h9',history:'M4 4v7h7M4 11c2-8 16-8 16 2 0 5-5 8-10 6',restore:'M4 4v6h6M4 10a8 8 0 1 1 0 6',zip:'M5 3h14v18H5zM11 3v3h2v3h-2v3h2v5h-3v-4',export:'M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4'};const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS('http://www.w3.org/2000/svg','path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');p.setAttribute('d',paths[name]||paths.frame);s.append(p);return s;}const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href',`#i-${name}`);svg.setAttribute('aria-hidden','true');svg.append(use);return svg;};
+const icon=name=>{if(!document.getElementById('i-'+name)){const paths={adjust:'M4 7h16M4 17h16M9 3v8m6 2v8',filters:'m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z',detail:'M12 3a9 9 0 1 0 0 18V3m0 0a9 9 0 0 1 0 18',palette:'M12 3a9 9 0 1 0 0 18c2 0 3-2 5-2a2 2 0 0 0 0-4h-2a2 2 0 0 1-2-2c0-2 2-3 2-5 0-1-1-2-3-2z',text:'M4 4h16M12 4v16M8 20h8',watermark:'M4 4h16v16H4zM4 16l5-5 4 4 3-7 4 8',frame:'M3 3h18v18H3zM7 7h10v10H7z',regions:'M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h6v6h-6z',collage:'M3 3h18v18H3zM12 3v18M12 12h9',history:'M4 4v7h7M4 11c2-8 16-8 16 2 0 5-5 8-10 6',restore:'M4 4v6h6M4 10a8 8 0 1 1 0 6',zip:'M5 3h14v18H5zM11 3v3h2v3h-2v3h2v5h-3v-4',export:'M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4'};const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS('http://www.w3.org/2000/svg','path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');p.setAttribute('d',paths[name]||paths.frame);s.append(p);return s;}const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href',`#i-${name}`);svg.setAttribute('aria-hidden','true');svg.append(use);return svg;};
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
 const status=text=>$('status').textContent=text;
 const notice=text=>{$('notice-text').textContent=text;$('notice').hidden=!text;};
@@ -80,6 +81,39 @@ function renderSettings(){const i=active();if(!i)return;const s=i.settings,t=too
   }
   if(currentTool==='rotate'){p.append(hint('자른 영역을 시계 또는 반시계 방향으로 회전합니다.'),el('div',`${s.rotation}°`,'rotation-display'),action('↻ 시계 방향 90°',()=>change(s=>s.rotation=(s.rotation+90)%360)),action('↶ 반시계 방향 90°',()=>change(s=>s.rotation=(s.rotation+270)%360)));}
   if(currentTool==='flip'){p.append(hint('회전한 이미지의 가로·세로 축을 기준으로 반전합니다.'),action(`${s.flipX?'✓ ':''}↔ 좌우 반전`,()=>change(s=>s.flipX=!s.flipX)),action(`${s.flipY?'✓ ':''}↕ 상하 반전`,()=>change(s=>s.flipY=!s.flipY)));}
+  if(currentTool==='palette'){
+    p.append(hint('현재 적용된 편집 결과에서 주요 색상을 추출합니다. 사진 데이터는 브라우저 밖으로 전송되지 않습니다.'));
+    const output=el('div',undefined,'palette-grid');
+    const info=el('p','색상 추출을 누르면 대표 색상 6개가 표시됩니다.','small muted');
+    const extract=action('현재 이미지 색상 추출',async()=>{
+      if(busy||!active())return;
+      const origin=active();extract.disabled=true;info.textContent='편집 이미지를 분석하고 있습니다…';output.replaceChildren();
+      try{
+        const rendered=await renderImage(origin,{preview:true,maxEdge:320});
+        const colors=await extractPalette(rendered.blob,6);
+        if(!output.isConnected||active()?.id!==origin.id||currentTool!=='palette')return;
+        if(!colors.length){info.textContent='불투명한 픽셀이 없어 추출할 색상이 없습니다.';return;}
+        for(const color of colors){
+          const b=action(undefined,async()=>{
+            try{await navigator.clipboard.writeText(color.hex);status(color.hex+' 색상 코드 복사 완료');}
+            catch{status('클립보드 복사에 실패했습니다. 화면의 색상 코드를 직접 복사하세요.');}
+          },'palette-sample');
+          b.type='button';b.setAttribute('aria-label',color.hex+' 색상 코드 복사');
+          const swatch=el('span',undefined,'palette-swatch');swatch.style.backgroundColor=color.hex;
+          b.append(swatch,el('strong',color.hex),el('small',`RGB ${color.r}, ${color.g}, ${color.b}`));
+          output.append(b);
+        }
+        const cssText=':root {\\n'+colors.map((c,i)=>`  --photo-color-${i+1}: ${c.hex};`).join('\\n')+'\\n}';
+        output.append(action('팔레트 CSS 변수 복사',async()=>{
+          try{await navigator.clipboard.writeText(cssText);status('팔레트 CSS 변수 복사 완료');}
+          catch{status('클립보드에 접근하지 못했습니다. 색상 코드를 직접 복사하세요.');}
+        },'button ghost full'));
+        info.textContent='대표색은 편집된 이미지의 축소본을 분석한 근사값입니다. 색상 카드를 누르면 HEX 값이 복사됩니다.';
+      }catch(error){if(output.isConnected)info.textContent='색상을 추출하지 못했습니다: '+(error?.message||'이미지 처리 오류');}
+      finally{extract.disabled=false;}
+    },'button primary full');
+    p.append(extract,info,output);
+  }
   if(currentTool==='batch'){
     const formats = [['image/jpeg','JPG'],['image/png','PNG'],['image/webp','WebP']].filter(([mime])=>formatSupport.includes(mime));
     const batchFormat = selectField('일괄 출력 형식','batch-format',formats,s.mime,()=>{});
